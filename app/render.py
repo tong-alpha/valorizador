@@ -3,11 +3,23 @@ from paths import DATA
 from core import *; from style import *
 import estilo, vasos as vasos_mod
 AT_GRAY=231/255.
+_tc={}
+def _tile_img(rel):
+    if rel not in _tc:
+        from PIL import Image
+        _tc[rel]=np.asarray(Image.open(os.path.join(DATA,rel)).convert('RGB')).astype(np.float32)/255.
+    return _tc[rel]
 def material_color(mat,shape,x0,y0):
     H,W=shape
     PM=estilo.ATUAL["_mat"]
     if mat=="AT": return np.full((H,W,3),AT_GRAY,np.float32)
     P=PM[mat]
+    if "tile" in P:
+        t=_tile_img(P["tile"]); n=t.shape[0]; per=P["period"]; px,py=P["phase_page"]
+        ys,xs=np.mgrid[0:H,0:W].astype(np.float32)
+        u=(((xs+x0-px)%per)/per*n); v=(((ys+y0-py)%per)/per*n)
+        big=cv2.copyMakeBorder(t,2,2,2,2,cv2.BORDER_WRAP)
+        return np.clip(cv2.remap(big,(u+2).astype(np.float32),(v+2).astype(np.float32),cv2.INTER_LINEAR),0,1)
     if "flat" in P: return np.broadcast_to(np.array(P["flat"],np.float32)/255.,(H,W,3)).copy()
     pat=load_pattern(PAT[mat]); sc=P["scale"]
     px,py=P["phase_page"]; per=pat.shape[0]*sc

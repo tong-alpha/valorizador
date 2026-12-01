@@ -2,7 +2,7 @@ import numpy as np, cv2
 import os,sys
 from PIL import Image
 from paths import DATA
-PAT={"madeira":4,"porcelanato":3,"ceramica":1,"rug":7}
+PAT={"madeira":4,"porcelanato":3,"ceramica":1,"rug":7,"cinza":3}
 _cache={}
 def load_pattern(idx):
     if idx in _cache: return _cache[idx]

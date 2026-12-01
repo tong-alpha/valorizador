@@ -16,19 +16,51 @@ def _fit(ref,T,mask):
         AB.append([float(a),float(b)]); 
     rm=np.sqrt(np.mean([((ref[...,c][mm]-(AB[c][0]*T[...,c][mm]+AB[c][1]))**2).mean() for c in range(3)]))
     return AB,float(rm)
-def buscar(ref,mk,m_,sc0,x0,y0,fatores=(0.5,0.67,0.8,1,1.25,1.5,2,3)):
+def buscar(ref,mk,m_,sc0,x0,y0,fatores=(0.5,0.67,0.8,1,1.25,1.5,2,3),extra=()):
     """acha escala e fase do padrão do PSD que mais correlacionam com o JPG, na maior região da máscara"""
     H,W=mk.shape; n,lab,st,_=cv2.connectedComponentsWithStats(mk.astype(np.uint8),connectivity=8)
     if n<2: return None
     i=1+int(np.argmax(st[1:,cv2.CC_STAT_AREA])); x,y,w,h,_=st[i]; sub=(lab[y:y+h,x:x+w]==i)
     L=lum(ref)[y:y+h,x:x+w].copy(); L[~sub]=L[sub].mean(); L=L-L.mean(); pat=load_pattern(PAT[m_]); best=None
-    cand=sorted({round(sc0*f,3) for f in fatores}|{round(sc0*f,3) for f in np.arange(0.9,1.12,0.02)})
+    cand=sorted({round(sc0*f,3) for f in fatores}|{round(sc0*f,3) for f in np.arange(0.9,1.12,0.02)}|{round(float(e),3) for e in extra})
     for sc in cand:
         if min(pat.shape[:2])*sc<4: continue
         px,py,z=find_phase(L,pat,sc)
         if best is None or z>best[0]: best=(z,sc,px,py)
     z,sc,px,py=best; per=pat.shape[0]*sc
     return sc,((px+x)%per+x0,(py+y)%per+y0),float(z)
+def _perfil(L,sub,eixo):
+    num=(L*sub).sum(eixo==0 and 1 or 0); cnt=sub.sum(eixo==0 and 1 or 0)
+    p=np.where(cnt>25,num/np.maximum(cnt,1),np.nan); pv=np.nan_to_num(p,nan=np.nanmean(p)); tr=np.convolve(pv,np.ones(21)/21,mode="same")
+    return p-tr
+def _dobra(prof,per,nb=64):
+    idx=np.arange(len(prof)); ok=~np.isnan(prof); b=((idx%per)/per*nb).astype(int)%nb
+    f=np.bincount(b[ok],prof[ok],nb)/np.maximum(np.bincount(b[ok],minlength=nb),1); return f
+def gerar_tile(ref,mask,x0,y0,res=2):
+    """Gera a textura de uma cerâmica a partir do próprio JPG: acha o período das juntas e tira a média das peças."""
+    H,W=mask.shape; L=ref.mean(-1); sub=mask.astype(np.float32); best=None
+    for per in np.arange(45,90,0.25):
+        sx=-_dobra(_perfil(L,sub,0),per).min(); sy=-_dobra(_perfil(L,sub,1),per).min()
+        if best is None or sx+sy>best[0]: best=(sx+sy,per)
+    # refina o período (passo fino) com a máscara toda: o erro de 0,25 px acumula ~6 px ao longo da planta
+    for per in np.arange(best[1]-0.3,best[1]+0.3,0.01):
+        sx=-_dobra(_perfil(L,sub,0),per,128).min(); sy=-_dobra(_perfil(L,sub,1),per,128).min()
+        if sx+sy>best[0]: best=(sx+sy,per)
+    per=float(best[1]); nb=128
+    fx=np.argmin(_dobra(_perfil(L,sub,0),per,nb))/nb*per; fy=np.argmin(_dobra(_perfil(L,sub,1),per,nb))/nb*per
+    # refina a fase: tenta deslocamentos e fica com o que dá a média mais nítida (menor variância dentro da peça)
+    n=int(round(per*res)); ys,xs=np.nonzero(mask)
+    def tile(fx,fy):
+        u=(((xs-fx)%per)/per*n).astype(int)%n; v=(((ys-fy)%per)/per*n).astype(int)%n
+        acc=np.zeros((n,n,3)); cnt=np.zeros((n,n))
+        np.add.at(acc,(v,u),ref[ys,xs]); np.add.at(cnt,(v,u),1)
+        return acc/np.maximum(cnt,1)[...,None],cnt
+    t,cnt=tile(fx,fy)
+    # preenche posições sem amostra
+    miss=(cnt==0).astype(np.uint8)
+    t8=(np.clip(t,0,1)*255).astype(np.uint8)
+    if miss.any(): t8=cv2.inpaint(t8,miss,3,cv2.INPAINT_TELEA)
+    return t8,per,((fx+x0)%per,(fy+y0)%per)
 def calibrar(pdf_base,pdf_txt,jpg,eid,nome,base_id="2383"):
     ref=np.asarray(Image.open(jpg).convert("RGB")).astype(np.float32)/255.
     est=estilo.usar(base_id); mat=copy.deepcopy(est["_mat"])
@@ -42,24 +74,27 @@ def calibrar(pdf_base,pdf_txt,jpg,eid,nome,base_id="2383"):
     er=lambda m,k:(cv2.erode(m[:H,:W].astype(np.uint8),np.ones((k,k),np.uint8))>0)
     # 2) parede
     wm=er(S["wm"],13); parede=float(np.median(ref[wm][:,0])); rel["parede"]=round(parede,3)
-    # 3) pisos planos (cinza, porcelanato claro)
-    for m_ in ("cinza","porcelanato"):
-        mk=er(M[m_],31)
-        if mk.sum()>2000 and (m_ in estilo.ATUAL["_mat"] and "flat" in estilo.ATUAL["_mat"][m_] or m_=="cinza" or m_=="porcelanato"):
-            mat[m_]={"flat":[float(np.median(ref[...,c][mk])*255) for c in range(3)]}; rel[m_]=mat[m_]["flat"]
-    # 4) pisos com textura: refaz o ajuste afim com o padrão do PSD
-    for m_ in ("madeira","ceramica","rug"):
+    # 3) pisos com textura: acha escala e fase do padrão do PSD e ajusta a cor (J = a*P + b por canal)
+    for m_ in ("madeira","porcelanato","cinza","ceramica","rug"):
         mk=er(M[m_],21 if m_!="rug" else 15)
         if mk.sum()<3000: continue
-        P=mat[m_]; pat=load_pattern(PAT[m_])
-        b=buscar(ref,mk,m_,P["scale"],x0,y0)
-        if b and b[2]>5: P["scale"],P["phase_page"]=b[0],list(b[1]); rel[m_+"_busca"]=(round(b[0],3),round(b[2],1))
-        sc=P["scale"]; px,py=P["phase_page"]; per=pat.shape[0]*sc
+        if m_ not in mat: mat[m_]=copy.deepcopy(mat["porcelanato"])
+        P=mat[m_]
+        if "scale" not in P: P.update(copy.deepcopy(est["_mat"]["porcelanato"]))
+        b=buscar(ref,mk,m_,P["scale"],x0,y0,fatores=(0.5,0.67,0.8,1,1.25,1.5,2,2.5,3,4),extra=np.arange(0.1,0.42,0.01))
+        if b and b[2]>4: P["scale"],P["phase_page"]=b[0],list(b[1]); rel[m_+"_busca"]=(round(b[0],3),round(b[2],1))
+        pat=load_pattern(PAT[m_]); sc=P["scale"]; px,py=P["phase_page"]; per=pat.shape[0]*sc
         T=tile_pattern(pat,(H,W),sc,((px-x0)%per,(py-y0)%per))
         AB,rm=_fit(ref,T,mk)
-        if np.mean([a[0] for a in AB])<0.1:      # padrão não aparece no JPG: piso liso
-            mat[m_]={"flat":[float(np.median(ref[...,c][mk])*255) for c in range(3)]}; rel[m_]="liso"; continue
-        P["AB"]=AB; rel[m_]=(round(rm*255,2),AB)
+        if np.mean([a_[0] for a_ in AB])<0.1:      # padrão não aparece no JPG: piso liso
+            ink=cv2.dilate((np.minimum(render_gray(pdf_base)[y0:y0+H,x0:x0+W],render_gray(pdf_txt)[y0:y0+H,x0:x0+W])<225).astype(np.uint8),np.ones((5,5),np.uint8))>0 if pdf_txt else np.zeros((H,W),bool)
+            mk2=er(M[m_],31)&~ink
+            if mk2.sum()>20000:
+                t8,per,ph=gerar_tile(ref,mk2,x0,y0)
+                Image.fromarray(t8).save(os.path.join(DATA,"estilos",eid+"_"+m_+".png"))
+                mat[m_]={"tile":"estilos/%s_%s.png"%(eid,m_),"period":per,"phase_page":list(ph)}; rel[m_]=("tile gerado do JPG",round(per,2)); continue
+            mat[m_]={"flat":[float(np.median(ref[...,c_][mk])*255) for c_ in range(3)]}; rel[m_]="liso"; continue
+        P.pop("flat",None); P["AB"]=AB; rel[m_]=(round(rm*255,2),[round(a_[0],2) for a_ in AB])
     # 5) vasos: textura verde = JPG com as linhas da BASE apagadas
     vs=vasos.detectar(pdf_base,(x0,y0),(H,W)); rel["vasos"]=len(vs)
     if vs:
