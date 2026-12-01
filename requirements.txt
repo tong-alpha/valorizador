@@ -1,0 +1,8 @@
+numpy
+opencv-python-headless
+pillow
+pymupdf
+pdfplumber
+scikit-learn
+joblib
+pyinstaller
