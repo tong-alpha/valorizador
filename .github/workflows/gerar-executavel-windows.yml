@@ -1,0 +1,37 @@
+
+name: Gerar executavel Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Gerar executavel
+        run: |
+          pyinstaller --noconfirm --name Valorizador --onedir --console --paths app --add-data "app\data;data" --add-data "app\web;web" --collect-all pdfplumber --collect-all pdfminer --collect-submodules sklearn main.py
+
+      - name: Disponibilizar executavel
+        uses: actions/upload-artifact@v4
+        with:
+          name: Valorizador-Windows
+          path: dist/Valorizador/
+          if-no-files-found: error
