@@ -1,14 +1,15 @@
 import numpy as np, cv2, json, os
 from paths import DATA
 from core import *; from style import *
-PM=json.load(open(os.path.join(DATA,"params_mat.json")))
-try: SH=json.load(open(os.path.join(DATA,"params_shadow.json")))
-except Exception: SH={}
+import estilo, vasos as vasos_mod
 AT_GRAY=231/255.
 def material_color(mat,shape,x0,y0):
     H,W=shape
+    PM=estilo.ATUAL["_mat"]
     if mat=="AT": return np.full((H,W,3),AT_GRAY,np.float32)
-    P=PM[mat]; pat=load_pattern(PAT[mat]); sc=P["scale"]
+    P=PM[mat]
+    if "flat" in P: return np.broadcast_to(np.array(P["flat"],np.float32)/255.,(H,W,3)).copy()
+    pat=load_pattern(PAT[mat]); sc=P["scale"]
     px,py=P["phase_page"]; per=pat.shape[0]*sc
     T=tile_pattern(pat,(H,W),sc,((px-x0)%per,(py-y0)%per))
     AB=np.array(P["AB"],np.float32)
@@ -16,7 +17,9 @@ def material_color(mat,shape,x0,y0):
 def paint(M,shape,origin,shadow=True,ph_override=None):
     H,W=shape; x0,y0=origin
     out=np.ones((H,W,3),np.float32)
-    for mat in ("madeira","porcelanato","ceramica","rug","AT"):
+    SH=estilo.ATUAL["_sh"]
+    for mat in M:
+        if mat=="movel": continue
         m=M[mat][:H,:W]
         if m.sum()==0: continue
         c=material_color(mat,shape,x0,y0)
@@ -25,9 +28,12 @@ def paint(M,shape,origin,shadow=True,ph_override=None):
             c=apply_shadow(c,a)
         out=np.where(m[...,None]>0,c,out)
     return out
-def finish(paint_img,base_gray,txt_gray,wm):
+def finish(paint_img,base_gray,txt_gray,wm,vasos=None):
     H,W=paint_img.shape[:2]
-    out=paint_img*(base_gray[:H,:W,None]/255.)
-    out=np.where(wm[:H,:W,None]>0,0.0,out)
+    p=paint_img.copy()
+    if vasos: p=vasos_mod.pintar(p,vasos)
+    cor=float(estilo.ATUAL.get("parede",0.0))
+    p=np.where(wm[:H,:W,None]>0,cor,p)            # miolo da parede; o contorno preto vem das linhas da BASE
+    out=p*(base_gray[:H,:W,None]/255.)
     if txt_gray is not None: out=out*(txt_gray[:H,:W,None]/255.)
     return np.clip(out,0,1)

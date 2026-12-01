@@ -17,7 +17,7 @@ def model():
         try: _m=joblib.load(os.path.join(DATA,"clf.joblib"))
         except Exception: _m=train()          # versão do scikit-learn diferente: retreina com os mesmos dados e semente
     return _m
-def classify_auto(S,thr=0.75):
+def classify_auto(S,thr=0.8):
     m=model(); F=features(S); X=np.array([[f[k] for k in KEYS] for f in F]); P=m.predict_proba(X); cls=m.classes_
     S["uncertain"]=[]
     for c,p in zip(S["comps"],P):

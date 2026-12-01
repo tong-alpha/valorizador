@@ -9,12 +9,12 @@ def out_dir():
     d=os.path.join(os.path.expanduser("~"),"Documents","Valorizador"); os.makedirs(d,exist_ok=True); return d
 def png_b64(a):
     ok,buf=cv2.imencode(".png",a); return base64.b64encode(buf.tobytes()).decode()
-def do_analyze():
+def do_analyze(estilo_id=None):
     import pipeline
     from core import render_gray
     pb=os.path.join(STATE["dir"],"base.pdf"); pt=os.path.join(STATE["dir"],"txt.pdf")
     if not os.path.exists(pb): raise ValueError("Envie o PDF BASE.")
-    S=pipeline.analyze(pb,pt if os.path.exists(pt) else None); STATE["S"]=S
+    S=pipeline.analyze(pb,pt if os.path.exists(pt) else None,estilo_id); STATE["S"]=S
     H,W=S["shape"]; x0,y0=S["origin"]; sh=(int(W*SCALE),int(H*SCALE))
     cl=S["comp"].astype(np.int32); idm=np.zeros((H,W,3),np.uint8); idm[...,0]=cl&255; idm[...,1]=cl>>8
     idm=cv2.resize(idm,sh,interpolation=cv2.INTER_NEAREST)
@@ -41,6 +41,8 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p=urlparse(self.path).path; p="/index.html" if p=="/" else p
+        if p=="/api/estilos":
+            import estilo; return self._send(200,[{"id":i,"nome":n} for i,n in estilo.listar()])
         f=os.path.normpath(os.path.join(WEB,p.lstrip("/")))
         if not f.startswith(WEB) or not os.path.isfile(f): return self._send(404,b"nao encontrado","text/plain")
         ct={"html":"text/html; charset=utf-8","js":"text/javascript","css":"text/css","png":"image/png"}.get(f.rsplit(".",1)[-1],"application/octet-stream")
@@ -58,7 +60,7 @@ class H(BaseHTTPRequestHandler):
                 p=os.path.join(STATE["dir"],"txt.pdf")
                 if os.path.exists(p): os.remove(p)
                 return self._send(200,{"ok":True})
-            if u.path=="/api/analyze": return self._send(200,do_analyze())
+            if u.path=="/api/analyze": return self._send(200,do_analyze((json.loads(body or b"{}") or {}).get("estilo")))
             if u.path=="/api/render":
                 data,path=do_render(json.loads(body or b"{}").get("overrides",{}))
                 return self._send(200,data,"image/jpeg",{"X-Arquivo":base64.b64encode(path.encode()).decode()})

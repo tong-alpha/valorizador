@@ -4,7 +4,7 @@ PLANTS=["1D","2D1a","2D1b","2D2","3D","3S"]
 def render_gray(pdf):
     d=fitz.open(pdf); pm=d[0].get_pixmap(dpi=DPI,colorspace=fitz.csGRAY,alpha=False)
     return np.frombuffer(pm.samples,np.uint8).reshape(pm.h,pm.w)
-def ink_bbox(g,thr=128):
+def ink_bbox(g,thr=250):
     ys,xs=np.where(g<thr); return xs.min(),ys.min(),xs.max(),ys.max()
 
 def layer_xrefs(doc):
@@ -54,8 +54,19 @@ def labels(txt,origin,shape):
     import os
     if not txt or not os.path.exists(txt): return out
     with pdfplumber.open(txt) as pdf:
-        for w in pdf.pages[0].extract_words(extra_attrs=["size"]):
-            if w["size"]>10 and w["text"].isalpha() or w["text"] in("A.T.","A.S.","LAV.","DORM.","SUITE","SUÍTE"):
+        pg=pdf.pages[0]
+        for w in pg.extract_words(extra_attrs=["size"]):
+            t=w["text"]
+            if w["size"]>10 and any(ch.isalpha() for ch in t):
                 cx=int((w["x0"]+w["x1"])/2*S-x0); cy=int((w["top"]+w["bottom"])/2*S-y0)
-                if 0<=cx<W and 0<=cy<H: out.append((w["text"],cx,cy))
+                if 0<=cx<W and 0<=cy<H: out.append((t,cx,cy))
+        # texto vertical (ex.: COZINHA): junta letras não-horizontais de mesma coluna, lidas de baixo para cima
+        ch=[c for c in pg.chars if not c["upright"] and c["text"].isalpha()]
+        cols={}
+        for c in ch: cols.setdefault(round(c["x0"]/4),[]).append(c)
+        for L in cols.values():
+            if len(L)<3: continue
+            L=sorted(L,key=lambda c:-c["top"]); t="".join(c["text"] for c in L)
+            cx=int(np.mean([(c["x0"]+c["x1"])/2 for c in L])*S-x0); cy=int(np.mean([(c["top"]+c["bottom"])/2 for c in L])*S-y0)
+            if 0<=cx<W and 0<=cy<H: out.append((t,cx,cy))
     return out

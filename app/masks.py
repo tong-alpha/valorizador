@@ -1,16 +1,20 @@
 import numpy as np, cv2
 from style import lum
 from core import *; from seg import *
+MATS=("madeira","porcelanato","ceramica","rug","AT","cinza")
 def island_masks(p,txt=None):
     S=segment(p,txt); H,W=S["shape"]; x0,y0=S["origin"]; zl=S["zlab"]
     mob=draw_layers(S["p"],["ARQ-BAS-MOB","ARQ-BAS-SAN"],(H,W),(x0,y0))
     mob_b=cv2.dilate((mob>0).astype(np.uint8),np.ones((5,5),np.uint8))
+    vaz=draw_layers(S["p"],["ARQ-BAS-VAZ"],(H,W),(x0,y0))>0
     paint_zone={}
     for z in range(1,zl.max()+1):
         a=S["zst"][z,cv2.CC_STAT_AREA]
         if a<3000 or z in S["border"]: continue
         if not S["zone_label"].get(z) and a<12000: continue
-        paint_zone[z]=zone_material(S,z)
+        if not S["zone_label"].get(z) and (vaz&(zl==z)).sum()>40: continue   # shaft/vazio (X) sem rótulo: não pinta
+        mz=zone_material(S,z)
+        if mz!='nenhum': paint_zone[z]=mz
     comps=[]  # (zone, material, mask bbox, area, id)
     cl=np.zeros((H,W),np.int32); k=0
     for z,m in paint_zone.items():
@@ -35,7 +39,7 @@ def paint_masks(S):
         ok=(lab==0)&band&(d>0)&(zl==zone_of[d.astype(np.int32)])
         lab=np.where(ok,d,lab)
     lab=lab.astype(np.int32); out={}
-    for m in ("madeira","porcelanato","ceramica","rug","AT"):
+    for m in MATS:
         ids=[i for i in range(1,nid) if mat_of[i]==m]
         out[m]=np.isin(lab,ids).astype(np.uint8) if ids else np.zeros((H,W),np.uint8)
     out["movel"]=np.isin(lab,[c["id"] for c in S["comps"] if c["tipo"]=="movel"]).astype(np.uint8)
