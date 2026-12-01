@@ -1,6 +1,13 @@
 import numpy as np, cv2, json
 from core import *; from masks import *
+def escala(S):
+    """espessura típica das paredes em px (proxy da escala do desenho)"""
+    wm=(S["wm"]>0).astype(np.uint8)
+    dt=cv2.distanceTransform(wm,cv2.DIST_L2,5)
+    mx=cv2.dilate(dt,np.ones((9,9),np.uint8)); ridge=(dt>=mx-1e-3)&(dt>2)
+    return float(2*np.median(dt[ridge])) if ridge.any() else 36.0
 def features(S):
+    esc=escala(S); S["esc"]=esc; k=36.0/esc   # normaliza para a escala de referência (parede 36 px)
     H,W=S["shape"]; cl=S["comp"]; zl=S["zlab"]; comps=S["comps"]
     cent={}; hullm={}
     for c in comps:
@@ -23,8 +30,8 @@ def features(S):
         nbarea=[o["area"] for o in comps if o["id"] in nb]
         zone_comps=[o for o in comps if o["zone"]==c["zone"]]
         big=max(o["area"] for o in zone_comps)
-        F.append(dict(id=c["id"],mat=c["mat"],area=c["area"],frac=c["area"]/za,fill=c["area"]/(bw*bh),hullfill=c["area"]/ha,
-            bw=bw,bh=bh,ar=max(bw,bh)/max(min(bw,bh),1),wall=wall,nin=len(inside),ainfrac=ain/max(ha,1),
-            nnb=len(nb),maxnb=max(nbarea) if nbarea else 0,relbig=c["area"]/big,isbig=float(c["area"]==big),
+        F.append(dict(id=c["id"],mat=c["mat"],area=c["area"]*k*k,frac=c["area"]/za,fill=c["area"]/(bw*bh),hullfill=c["area"]/ha,
+            bw=bw*k,bh=bh*k,ar=max(bw,bh)/max(min(bw,bh),1),wall=wall,nin=len(inside),ainfrac=ain/max(ha,1),
+            nnb=len(nb),maxnb=(max(nbarea) if nbarea else 0)*k*k,relbig=c["area"]/big,isbig=float(c["area"]==big),
             zncomp=len(zone_comps),perim_ratio=float(cv2.countNonZero(ring))/max(np.sqrt(c["area"]),1)))
     return F

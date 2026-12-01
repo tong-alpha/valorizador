@@ -84,6 +84,7 @@ textarea{width:100%;min-height:120px;font:12px/1.4 var(--mono);color:var(--fg);b
    <label class="drop" id="d-base"><b>1. PDF da BASE</b><small id="n-base">Obrigatório. Clique para escolher o arquivo.</small><input id="f-base" type="file" accept="application/pdf" hidden></label>
    <label class="drop" id="d-txt"><b>2. PDF de TEXTOS</b><small id="n-txt">Necessário para identificar banho, terraço e A.T. e para os textos aparecerem.</small><input id="f-txt" type="file" accept="application/pdf" hidden></label>
   </div>
+  <div class="row"><button class="btn" id="pasta" type="button" hidden>Escolher a pasta da planta</button><span class="num" id="pnome" style="color:var(--muted)"></span></div>
   <label class="num" style="color:var(--muted)">Estilo do projeto <select id="estilo"></select></label>
   <div class="row"><button class="btn primary" id="go" disabled>Analisar planta</button><span id="msg1" class="num"></span></div>
  </section>
@@ -104,6 +105,7 @@ textarea{width:100%;min-height:120px;font:12px/1.4 var(--mono);color:var(--fg);b
      <button class="tool" data-t="tapete" aria-pressed="false"><i style="background:var(--tapete)"></i>Tapete<small>tecla 2</small></button>
      <button class="tool" data-t="movel" aria-pressed="false"><i style="background:var(--movel)"></i>Móvel<small>tecla 3</small></button>
     </div>
+    <label class="num" id="matrow" style="display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--muted)">Piso de <select id="mat"></select></label>
     <div class="legend"><span><i class="dash"></i>incerta (revisar)</span><span><i style="background:var(--ok)"></i>revisada</span></div>
     <p class="sel" id="sel" style="margin:10px 0 0;color:var(--muted)"></p></div>
    <div class="card"><h2>Ilhas incertas</h2><div class="num" id="progtxt"></div><div class="prog"><b id="progbar"></b></div><ul class="unc" id="unc"></ul>
@@ -118,12 +120,23 @@ textarea{width:100%;min-height:120px;font:12px/1.4 var(--mono);color:var(--fg);b
 <script>
 const NAMES={piso:"Piso",tapete:"Tapete",movel:"Móvel"};
 const COL={piso:[168,98,43],tapete:[27,138,143],movel:[107,119,133]};
+const MN={madeira:"Madeira",porcelanato:"Porcelanato",ceramica:"Cerâmica",cinza:"Cinza (terraço)",AT:"A.T.",auto:"Automático (pela zona)"};
+const MC={madeira:[168,98,43],porcelanato:[70,110,170],ceramica:[60,160,200],cinza:[90,90,90],AT:[196,160,40]};
+let dirH=null,nomeBase="planta";
 let D=null,view="rev",tool="piso",sel=0,ids=null,W=0,H=0,edits={},reviewed={},comps={},resUrl=null;
 const $=id=>document.getElementById(id);
 const img=$("img"),ov=$("ov"),ctx=ov.getContext("2d",{willReadFrequently:true});
 const files={base:null,txt:null};
 function pick(k){$("f-"+k).onchange=e=>{const f=e.target.files[0];if(!f)return;files[k]=f;$("n-"+k).textContent=f.name;$("d-"+k).classList.add("ok");$("go").disabled=!files.base}}
 pick("base");pick("txt");
+function setF(k,f){files[k]=f;$("n-"+k).textContent=f.name;$("d-"+k).classList.add("ok");$("go").disabled=!files.base}
+if(window.showDirectoryPicker){$("pasta").hidden=false;$("pasta").onclick=async()=>{
+  try{dirH=await showDirectoryPicker({mode:"readwrite"})}catch(e){return}
+  const L=[];for await(const [n,h] of dirH.entries())if(h.kind==="file"&&/\.pdf$/i.test(n))L.push([n,h]);
+  const pb=L.filter(([n])=>/base/i.test(n)),pt=L.filter(([n])=>/txt/i.test(n));
+  if(pb.length)setF("base",await pb[0][1].getFile());if(pt.length)setF("txt",await pt[0][1].getFile());
+  $("pnome").textContent="Pasta "+dirH.name+": "+(pb.length?"BASE":"sem BASE")+" e "+(pt.length?"TEXTO":"sem TEXTO")+" encontrados. O JPG será salvo aqui."+(pb.length>1||pt.length>1?" Havia mais de um PDF; confira os nomes.":"");
+}}
 fetch("/api/estilos").then(r=>r.json()).then(L=>{L.forEach(e=>{const o=document.createElement("option");o.value=e.id;o.textContent=e.nome;$("estilo").appendChild(o)})});
 async function up(kind,f){const r=await fetch("/api/upload?kind="+kind+"&nome="+encodeURIComponent(f.name),{method:"POST",body:await f.arrayBuffer()});if(!r.ok)throw new Error("Falha ao enviar "+f.name)}
 $("go").onclick=async()=>{
@@ -136,21 +149,24 @@ $("go").onclick=async()=>{
   }catch(e){$("msg1").innerHTML='<span class="err">'+e.message+'</span>';$("go").disabled=false}
 };
 function start(j){
-  D=j;W=j.w;H=j.h;sel=0;edits={};reviewed={};comps={};j.comps.forEach(c=>comps[c.id]=c);resUrl=null;
-  $("s1").hidden=true;$("s2").hidden=false;$("novo").hidden=false;$("dl").style.display="none";$("err").textContent="";$("toast").textContent="";
+  D=j;W=j.w;H=j.h;if(j.nome)nomeBase=j.nome;
+  $("mat").innerHTML="";[["auto","Automático (pela zona)"]].concat(j.mats.map(m=>[m,MN[m]||m])).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;$("mat").appendChild(o)});sel=0;edits={};reviewed={};comps={};j.comps.forEach(c=>comps[c.id]=c);resUrl=null;
+  $("s1").hidden=true;$("s2").hidden=false;$("novo").hidden=false;$("dl").style.display="none";$("dl").hidden=true;$("err").textContent="";$("toast").textContent="";
   $("v-res").disabled=true;$("warn").hidden=j.tem_txt;if(!j.tem_txt)$("warn").textContent="Sem o PDF de textos: ambientes molhados, terraço e A.T. não serão identificados e os textos não aparecem.";
   $("frame").style.setProperty("--fw",W+"px");ov.width=W;ov.height=H;
   const idImg=new Image();idImg.onload=()=>{const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");x.drawImage(idImg,0,0);
     const d=x.getImageData(0,0,W,H).data;ids=new Uint16Array(W*H);for(let i=0;i<W*H;i++)ids[i]=d[i*4]|(d[i*4+1]<<8);
     setView("rev");lists();};idImg.src="data:image/png;base64,"+j.ids;
 }
-function typeOf(id){return edits[id]||comps[id].tipo}
+function typeOf(id){return edits[id]?edits[id].tipo:comps[id].tipo}
+function matOf(id){const e=edits[id];if(e&&e.tipo==="piso"&&e.mat)return e.mat;return comps[id].mat||"madeira"}
+function lbl(id){const t=typeOf(id);return t==="piso"?"Piso · "+(MN[matOf(id)]||matOf(id)):NAMES[t]}
 function isUnc(id){return D.unc.includes(id)}
 function paint(){
   const im=ctx.createImageData(W,H),d=im.data;
   if(view==="rev"){for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const i=y*W+x,id=ids[i];if(!id)continue;
-    const t=typeOf(id),c=COL[t],p=i*4,a=t==="movel"?70:(t==="piso"?110:140);
+    const t=typeOf(id),c=t==="piso"?(MC[matOf(id)]||COL.piso):COL[t],p=i*4,a=t==="movel"?70:(t==="piso"?110:140);
     d[p]=255-(255-c[0])*a/255;d[p+1]=255-(255-c[1])*a/255;d[p+2]=255-(255-c[2])*a/255;d[p+3]=255;
     const edge=(x>0&&ids[i-1]!==id)||(x<W-1&&ids[i+1]!==id)||(y>0&&ids[i-W]!==id)||(y<H-1&&ids[i+W]!==id);
     if(id===sel&&edge){d[p]=20;d[p+1]=95;d[p+2]=175}
@@ -164,9 +180,9 @@ function summary(){
   const u=D.unc,done=u.filter(i=>reviewed[i]).length;
   $("progtxt").textContent=u.length?done+" de "+u.length+" incertas revisadas":"Nenhuma ilha incerta nesta planta.";
   $("progbar").style.width=(u.length?100*done/u.length:100)+"%";
-  document.querySelectorAll("#unc li").forEach(li=>{const id=+li.dataset.id;li.firstChild.classList.toggle("done",!!reviewed[id]);li.querySelector(".st").textContent=reviewed[id]?(edits[id]?"corrigida → "+NAMES[edits[id]].toLowerCase():"mantida"):"revisar"});
+  document.querySelectorAll("#unc li").forEach(li=>{const id=+li.dataset.id;li.firstChild.classList.toggle("done",!!reviewed[id]);li.querySelector(".st").textContent=reviewed[id]?(edits[id]?"corrigida → "+lbl(id).toLowerCase():"mantida"):"revisar"});
   const s=$("sel");if(!sel)s.textContent="Nenhuma ilha selecionada.";
-  else{const c=comps[sel];s.innerHTML="<b>Ilha #"+sel+"</b> · "+c.area.toLocaleString("pt-BR")+" px²<br>Sugestão: "+NAMES[c.tipo]+" ("+Math.round(c.conf*100)+"%)"+(edits[sel]?" · agora: <b>"+NAMES[edits[sel]]+"</b>":"")}
+  else{const c=comps[sel];s.innerHTML="<b>Ilha #"+sel+"</b> · "+c.area.toLocaleString("pt-BR")+" px²<br>Sugestão: "+(c.tipo==="piso"?"Piso · "+(MN[c.mat]||c.mat):NAMES[c.tipo])+" ("+Math.round(c.conf*100)+"%)"+(edits[sel]?"<br>Agora: <b>"+lbl(sel)+"</b>":"")}
 }
 function lists(){
   const ul=$("unc");ul.innerHTML="";
@@ -185,11 +201,13 @@ function setView(v){
 ov.addEventListener("click",e=>{
   const r=ov.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*W/r.width),y=Math.floor((e.clientY-r.top)*H/r.height);
   const id=ids[y*W+x];if(!id){sel=0;paint();return}
-  sel=id;if(tool===comps[id].tipo)delete edits[id];else edits[id]=tool;
+  sel=id;const c0=comps[id],m=$("mat").value;
+  const same=tool===c0.tipo&&(tool!=="piso"||m==="auto"||m===c0.mat);
+  if(same)delete edits[id];else edits[id]=tool==="piso"?{tipo:"piso",mat:m==="auto"?undefined:m}:{tipo:tool};
   if(isUnc(id))reviewed[id]=true;paint();
 });
-ov.addEventListener("mousemove",e=>{const r=ov.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*W/r.width),y=Math.floor((e.clientY-r.top)*H/r.height);const id=ids&&ids[y*W+x];$("coord").textContent=id?"#"+id+" · "+NAMES[typeOf(id)]:""});
-function setTool(t){tool=t;document.querySelectorAll(".tool").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t))}
+ov.addEventListener("mousemove",e=>{const r=ov.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*W/r.width),y=Math.floor((e.clientY-r.top)*H/r.height);const id=ids&&ids[y*W+x];$("coord").textContent=id?"#"+id+" · "+lbl(id):""});
+function setTool(t){tool=t;$("matrow").style.opacity=t==="piso"?1:.4;document.querySelectorAll(".tool").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t))}
 document.querySelectorAll(".tool").forEach(b=>b.onclick=()=>setTool(b.dataset.t));
 addEventListener("keydown",e=>{if(e.key==="1")setTool("piso");if(e.key==="2")setTool("tapete");if(e.key==="3")setTool("movel")});
 $("v-rev").onclick=()=>setView("rev");$("v-res").onclick=()=>resUrl&&setView("res");
@@ -202,9 +220,14 @@ $("render").onclick=async()=>{
     const r=await fetch("/api/render",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({overrides:edits})});
     if(!r.ok){const j=await r.json();throw new Error(j.erro||"Erro ao gerar")}
     const blob=await r.blob();if(resUrl)URL.revokeObjectURL(resUrl);resUrl=URL.createObjectURL(blob);
-    const path=atob(r.headers.get("X-Arquivo")||"");
+    let path=atob(r.headers.get("X-Arquivo")||"");
+    const fname=nomeBase+"_valorizada.jpg";
+    try{
+      if(!dirH&&window.showDirectoryPicker){$("toast").textContent="Escolha a pasta onde estão os PDFs para salvar o JPG…";dirH=await showDirectoryPicker({mode:"readwrite"})}
+      if(dirH){const fh=await dirH.getFileHandle(fname,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();path="pasta "+dirH.name+" → "+fname}
+    }catch(e){dirH=null}
     $("v-res").disabled=false;setView("res");
-    const a=$("dl");a.href=resUrl;a.download=(path.split(/[\\/]/).pop())||"planta_valorizada.jpg";a.style.display="block";
+    const a=$("dl");a.href=resUrl;a.download=fname;a.hidden=false;a.style.display="block";
     $("toast").textContent="Pronto. Também salvo em: "+path;
   }catch(e){$("toast").textContent="";$("err").textContent=e.message}
   b.disabled=false;

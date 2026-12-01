@@ -8,7 +8,13 @@ def analyze(pdf_base, pdf_txt=None, estilo_id=None):
 def render(S, overrides=None):
     """overrides: {id:int -> 'piso'|'tapete'|'movel'}. Devolve imagem RGB uint8."""
     for c in S["comps"]:
-        if overrides and c["id"] in overrides: c["tipo"]=overrides[c["id"]]
+        c.setdefault("_tipo0",c["tipo"]); c.setdefault("_mat0",c["mat"])
+        c["tipo"],c["mat"]=c["_tipo0"],c["_mat0"]          # volta ao automático antes de aplicar correções
+        o=(overrides or {}).get(c["id"])
+        if isinstance(o,str): c["tipo"]=o
+        elif isinstance(o,dict):
+            c["tipo"]=o.get("tipo",c["tipo"])
+            if o.get("mat"): c["mat"]=o["mat"]
     M=paint_masks(S); H,W=S["shape"]; x0,y0=S["origin"]
     P=R.paint(M,(H,W),(x0,y0))
     base=render_gray(S["p"])[y0:y0+H,x0:x0+W]

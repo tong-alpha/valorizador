@@ -21,8 +21,10 @@ def do_analyze(estilo_id=None):
     base=render_gray(pb)[y0:y0+H,x0:x0+W]
     if os.path.exists(pt): base=np.minimum(base,render_gray(pt)[y0:y0+H,x0:x0+W])
     base=cv2.resize(base,sh,interpolation=cv2.INTER_AREA)
-    return dict(w=sh[0],h=sh[1],tem_txt=os.path.exists(pt),
-        comps=[dict(id=c["id"],mat=c["mat"],tipo=c["tipo"],conf=round(c["conf"],2),area=c["area"]) for c in S["comps"]],
+    import estilo as E
+    mats=[m for m in E.ATUAL["_mat"] if m!="rug"]+["AT"]
+    return dict(w=sh[0],h=sh[1],tem_txt=os.path.exists(pt),mats=mats,nome=STATE["nome"],esc=round(S.get("esc",0),1),
+        comps=[dict(id=c["id"],mat=c["mat"] or "",tipo=c["tipo"],conf=round(c["conf"],2),area=c["area"]) for c in S["comps"]],
         unc=S["uncertain"],ids=png_b64(idm[...,::-1].copy()),base=png_b64(base))
 def do_render(over):
     import pipeline
