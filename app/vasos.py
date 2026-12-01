@@ -4,7 +4,8 @@ import estilo
 from paths import DATA
 def detectar(pdf,origin,shape,min_itens=50):
     """vasos = quadrados (30-45 pt) do layer MOB com muitas linhas dentro (a estrela da folhagem)"""
-    pg=fitz.open(pdf)[0]; ds=[d for d in pg.get_drawings() if d.get("layer")=="ARQ-BAS-MOB"]
+    pg=fitz.open(pdf)[0]; RM=pg.rotation_matrix; ds=[d for d in pg.get_drawings() if d.get("layer")=="ARQ-BAS-MOB"]
+    for d in ds: d["rect"]=d["rect"]*RM
     quads=[d["rect"] for d in ds if len(d["items"])==1 and d["items"][0][0] in("qu","re")
            and 28<d["rect"].width<46 and abs(d["rect"].width-d["rect"].height)<2.5]
     out=[]; H,W=shape; x0,y0=origin

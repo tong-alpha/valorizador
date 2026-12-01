@@ -16,8 +16,12 @@ def usar(id_):
     ATUAL["_map"]={t.upper():m for m,L in e["zonas"].items() for t in L}
     return ATUAL
 def mat_do_rotulo(t):
-    """material do rótulo, ou None se não faz parte do mapa"""
-    return ATUAL["_map"].get(t.upper())
+    """material do rótulo, ou None se não faz parte do mapa. Aceita texto colado (ex.: TERRAÇOTERRAÇO)."""
+    t=t.upper(); m=ATUAL["_map"]
+    if t in m: return m[t]
+    for k in sorted(m,key=len,reverse=True):
+        if len(k)>=4 and k in t: return m[k]
+    return None
 def mat_da_zona(labels):
     ms={mat_do_rotulo(t) for t in labels}-{None}
     for m in PRIO:
