@@ -1,0 +1,26 @@
+name: Gerar executavel Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Teste rapido do motor
+        run: python -c "import sys; sys.path.insert(0,'app'); import classifier; classifier.model(); print('ok')"
+      - name: Gerar .exe
+        run: >
+          pyinstaller --noconfirm --name Valorizador --onedir --console
+          --paths app --add-data "app/data;data" --add-data "app/web;web"
+          --collect-all pdfplumber --collect-all pdfminer --collect-submodules sklearn
+          main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Valorizador-Windows
+          path: dist/Valorizador

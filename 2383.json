@@ -1,0 +1,36 @@
+{
+ "nome": "2383 (parede preta, piso madeira escura)",
+ "parede": 0.0,
+ "zonas": {
+  "ceramica": [
+   "BANHO",
+   "LAV.",
+   "LAV",
+   "WC"
+  ],
+  "AT": [
+   "A.T.",
+   "ATÉC"
+  ],
+  "porcelanato": [
+   "TERRAÇO",
+   "A.S.",
+   "TERR."
+  ],
+  "madeira": [
+   "COZINHA",
+   "ESTAR",
+   "DORM.",
+   "SUÍTE",
+   "SUITE",
+   "CLOSET",
+   "LIVING"
+  ],
+  "nenhum": [
+   "ELEV."
+  ]
+ },
+ "materiais": "params_mat.json",
+ "sombras": "params_shadow.json",
+ "vaso": null
+}

@@ -1,0 +1,37 @@
+{
+ "nome": "2347 (parede cinza, piso madeira clara)",
+ "parede": 0.451,
+ "zonas": {
+  "ceramica": [
+   "BANHO",
+   "LAV.",
+   "LAV",
+   "WC"
+  ],
+  "cinza": [
+   "TERRAÇO",
+   "ÁREA",
+   "A.S.",
+   "A.T.",
+   "TERR.",
+   "ATÉC"
+  ],
+  "porcelanato": [
+   "COZINHA",
+   "HALL"
+  ],
+  "madeira": [
+   "ESTAR",
+   "DORM.",
+   "SUÍTE",
+   "SUITE",
+   "CLOSET"
+  ],
+  "nenhum": [
+   "ELEV."
+  ]
+ },
+ "materiais": "estilos/2347_mat.json",
+ "sombras": "params_shadow.json",
+ "vaso": "estilos/2347_vaso.png"
+}
