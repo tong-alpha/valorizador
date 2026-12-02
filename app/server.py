@@ -5,6 +5,11 @@ import numpy as np, cv2
 from paths import WEB
 STATE={"dir":tempfile.mkdtemp(prefix="valorizador_"),"S":None,"nome":"planta","busy":False}
 SCALE=0.5
+# Acesso por senha (guardada apenas como hash PBKDF2 salgado, não em texto)
+import hashlib, hmac, secrets
+_SALT=bytes.fromhex("28f98f6c270f8435f40cc7262c1b339c"); _HASH=bytes.fromhex("6a25226bb2eb8d31c760aebb04f0f92f29ba1e7d5cd4694809ba62f43b5693a4")
+_TOK=set(); _FALHAS={"n":0,"ate":0.0}
+def _senha_ok(s): return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",s.encode("utf-8"),_SALT,200000),_HASH)
 def out_dir():
     d=os.path.join(os.path.expanduser("~"),"Documents","Valorizador"); os.makedirs(d,exist_ok=True); return d
 def png_b64(a):
@@ -41,8 +46,15 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type",ctype); self.send_header("Content-Length",str(len(body)))
         for k,v in (extra or {}).items(): self.send_header(k,v)
         self.end_headers(); self.wfile.write(body)
+    def _auth(self):
+        for kv in (self.headers.get("Cookie") or "").split(";"):
+            k,_,v=kv.strip().partition("=")
+            if k=="vt" and v in _TOK: return True
+        return False
     def do_GET(self):
         p=urlparse(self.path).path; p="/index.html" if p=="/" else p
+        if p=="/api/auth": return self._send(200,{"ok":self._auth()})
+        if p.startswith("/api/") and not self._auth(): return self._send(401,{"erro":"Acesso protegido por senha."})
         if p=="/api/estilos":
             import estilo; return self._send(200,[{"id":i,"nome":n} for i,n in estilo.listar()])
         f=os.path.normpath(os.path.join(WEB,p.lstrip("/")))
@@ -52,6 +64,15 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         u=urlparse(self.path); n=int(self.headers.get("Content-Length",0)); body=self.rfile.read(n)
         try:
+            if u.path=="/api/login":
+                if time.time()<_FALHAS["ate"]: return self._send(429,{"erro":"Muitas tentativas. Aguarde alguns segundos."})
+                if _senha_ok(str(json.loads(body or b"{}").get("senha",""))):
+                    _FALHAS["n"]=0; t=secrets.token_hex(24); _TOK.add(t)
+                    return self._send(200,{"ok":True},extra={"Set-Cookie":"vt=%s; Path=/; HttpOnly; SameSite=Strict"%t})
+                _FALHAS["n"]+=1
+                if _FALHAS["n"]>=3: _FALHAS["ate"]=time.time()+min(5*_FALHAS["n"],60)
+                time.sleep(0.5); return self._send(401,{"erro":"Senha incorreta."})
+            if not self._auth(): return self._send(401,{"erro":"Acesso protegido por senha."})
             if u.path=="/api/upload":
                 q=parse_qs(u.query); kind=q["kind"][0]; nome=q.get("nome",[""])[0]
                 if kind=="full":
