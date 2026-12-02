@@ -1,5 +1,9 @@
 import numpy as np, cv2, fitz
-DPI=200; S=DPI/72
+DPI0=200; DPI=DPI0; S=DPI/72; REL=1.0
+def set_dpi(d):
+    """muda a resolução de trabalho. REL = tamanho do desenho em pt relativo à escala de referência (parede 36 px a 200 dpi)"""
+    global DPI,S,REL
+    DPI=int(round(d)); S=DPI/72; REL=DPI0/DPI
 PLANTS=["1D","2D1a","2D1b","2D2","3D","3S"]
 def render_gray(pdf):
     d=fitz.open(pdf); pm=d[0].get_pixmap(dpi=DPI,colorspace=fitz.csGRAY,alpha=False)
@@ -9,7 +13,8 @@ def ink_bbox(g,thr=250):
 
 def layer_xrefs(doc):
     return {v["name"]:k for k,v in doc.get_ocgs().items()}
-def render_layers(pdf, names, dpi=DPI):
+def render_layers(pdf, names, dpi=None):
+    dpi=dpi or DPI
     """renderiza só as layers pedidas (fitz respeita OCG). Retorna gray uint8 (255=branco)"""
     d=fitz.open(pdf); xr=layer_xrefs(d)
     on=[xr[n] for n in names if n in xr]

@@ -1,4 +1,5 @@
-import numpy as np, cv2, json
+import numpy as np, cv2
+from scipy import ndimage as ndi
 from core import *; from masks import *
 def escala(S):
     """espessura típica das paredes em px (proxy da escala do desenho)"""
@@ -6,27 +7,39 @@ def escala(S):
     dt=cv2.distanceTransform(wm,cv2.DIST_L2,5)
     mx=cv2.dilate(dt,np.ones((9,9),np.uint8)); ridge=(dt>=mx-1e-3)&(dt>2)
     return float(2*np.median(dt[ridge])) if ridge.any() else 36.0
+PAD=10
 def features(S):
-    esc=escala(S); S["esc"]=esc; k=36.0/esc   # normaliza para a escala de referência (parede 36 px)
+    """atributos por ilha, calculados em recortes (memória proporcional à ilha, não à planta)"""
     H,W=S["shape"]; cl=S["comp"]; zl=S["zlab"]; comps=S["comps"]
-    cent={}; hullm={}
+    esc=escala(S); S["esc"]=esc; k=36.0/esc
+    objs=ndi.find_objects(cl.astype(np.int32))
+    zarea=np.bincount(zl.ravel().astype(np.int64))
+    bar=S["barrier"]
+    G={}
     for c in comps:
-        m=(cl==c["id"]).astype(np.uint8); ys,xs=np.where(m)
+        sl=objs[c["id"]-1]; ys0,ys1,xs0,xs1=sl[0].start,sl[0].stop,sl[1].start,sl[1].stop
+        m=(cl[sl]==c["id"]).astype(np.uint8)
+        yy,xx=np.nonzero(m)
         cnt,_=cv2.findContours(m,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
-        pts=np.vstack(cnt); hull=cv2.convexHull(pts); hm=np.zeros((H,W),np.uint8); cv2.fillConvexPoly(hm,hull,1)
-        cent[c["id"]]=(int(xs.mean()),int(ys.mean())); hullm[c["id"]]=hm
-        c["_m"]=m; c["_hm"]=hm; c["_bb"]=(xs.min(),ys.min(),xs.max(),ys.max())
+        hull=cv2.convexHull(np.vstack(cnt)); hm=np.zeros_like(m); cv2.fillConvexPoly(hm,hull,1)
+        G[c["id"]]=dict(m=m,hm=hm,off=(xs0,ys0),cent=(int(xx.mean())+xs0,int(yy.mean())+ys0),bw=xs1-xs0,bh=ys1-ys0,ha=int(hm.sum()),sl=sl)
     F=[]
     for c in comps:
-        m=c["_m"]; hm=c["_hm"]; x1,y1,x2,y2=c["_bb"]; bw,bh=x2-x1+1,y2-y1+1
-        za=int((zl==c["zone"]).sum()); ha=int(hm.sum())
-        inside=[o for o in comps if o is not c and o["zone"]==c["zone"] and hm[cent[o["id"]][1],cent[o["id"]][0]]]
+        g=G[c["id"]]; m=g["m"]; hm=g["hm"]; ox,oy=g["off"]; bw,bh=g["bw"],g["bh"]
+        za=int(zarea[c["zone"]]); ha=g["ha"]
+        inside=[]
+        for o in comps:
+            if o is c or o["zone"]!=c["zone"]: continue
+            cx,cy=G[o["id"]]["cent"]; lx,ly=cx-ox,cy-oy
+            if 0<=lx<hm.shape[1] and 0<=ly<hm.shape[0] and hm[ly,lx]: inside.append(o)
         ain=sum(o["area"] for o in inside)
-        dil=cv2.dilate(m,np.ones((5,5),np.uint8)); ring=dil-m
-        wall=float((ring&S["barrier"].astype(np.uint8)).sum())/max(ring.sum(),1)
-        # vizinhos (outras ilhas) por dilatação larga (atravessa a linha do móvel)
-        dl=cv2.dilate(m,np.ones((15,15),np.uint8))-m
-        nb=set(np.unique(cl[dl>0]))-{0,c["id"]}
+        # recorte com margem para os anéis de dilatação
+        y0=max(oy-PAD,0); y1=min(oy+bh+PAD,H); x0=max(ox-PAD,0); x1=min(ox+bw+PAD,W)
+        mm=np.zeros((y1-y0,x1-x0),np.uint8); mm[oy-y0:oy-y0+bh,ox-x0:ox-x0+bw]=m
+        dil=cv2.dilate(mm,np.ones((5,5),np.uint8)); ring=dil-mm
+        wall=float((ring&bar[y0:y1,x0:x1].astype(np.uint8)).sum())/max(ring.sum(),1)
+        dl=cv2.dilate(mm,np.ones((15,15),np.uint8))-mm
+        nb=set(np.unique(cl[y0:y1,x0:x1][dl>0]))-{0,c["id"]}
         nbarea=[o["area"] for o in comps if o["id"] in nb]
         zone_comps=[o for o in comps if o["zone"]==c["zone"]]
         big=max(o["area"] for o in zone_comps)

@@ -4,7 +4,17 @@ from classifier import classify_auto
 def analyze(pdf_base, pdf_txt=None, estilo_id=None):
     import estilo
     if estilo_id: estilo.usar(estilo_id)
-    S=island_masks(pdf_base,pdf_txt); classify_auto(S); S["pdf_txt"]=pdf_txt; return S
+    import core
+    from features import escala
+    from seg import segment
+    core.set_dpi(core.DPI0)
+    S0=segment(pdf_base,pdf_txt); e=escala(S0)
+    # normaliza a escala: se a parede sair fora de ±12% da referência (36 px), refaz a leitura numa resolução
+    # que devolve a planta à escala de referência -> textura, sombra e classificador enxergam sempre o mesmo tamanho
+    if abs(e/36.0-1)>0.12:
+        core.set_dpi(min(max(core.DPI0*36.0/e,90),600))
+    S=island_masks(pdf_base,pdf_txt); classify_auto(S); S["pdf_txt"]=pdf_txt
+    S["dpi"]=core.DPI; S["esc_medida"]=e; return S
 def render(S, overrides=None):
     """overrides: {id:int -> 'piso'|'tapete'|'movel'}. Devolve imagem RGB uint8."""
     for c in S["comps"]:

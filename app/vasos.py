@@ -1,13 +1,14 @@
 import os, numpy as np, cv2, fitz
-from core import S as ESC
+import core
 import estilo
 from paths import DATA
 def detectar(pdf,origin,shape,min_itens=50):
     """vasos = quadrados (30-45 pt) do layer MOB com muitas linhas dentro (a estrela da folhagem)"""
+    ESC=core.S; REL=core.REL
     pg=fitz.open(pdf)[0]; RM=pg.rotation_matrix; ds=[d for d in pg.get_drawings() if d.get("layer")=="ARQ-BAS-MOB"]
     for d in ds: d["rect"]=d["rect"]*RM
     quads=[d["rect"] for d in ds if len(d["items"])==1 and d["items"][0][0] in("qu","re")
-           and 28<d["rect"].width<46 and abs(d["rect"].width-d["rect"].height)<2.5]
+           and 28*REL<d["rect"].width<46*REL and abs(d["rect"].width-d["rect"].height)<2.5*REL]
     out=[]; H,W=shape; x0,y0=origin
     for r in sorted(quads,key=lambda r:r.width*r.height):
         if any(r.intersects(o) for o in [q for q in out]): continue   # fica o menor dos quadrados sobrepostos
