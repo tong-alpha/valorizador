@@ -38,7 +38,7 @@ def _tracejados_circulares(drs):
         r=dd["rect"]
         if tracej and any(it[0]=="c" for it in dd["items"]) and max(r.width,r.height)>20:
             skip.update((di,ii) for ii in range(len(dd["items"]))); continue
-        if len(dd["items"])<=8 and np.hypot(r.width,r.height)<=24:          # um traço = um desenho pequeno
+        if len(dd["items"])<=8 and np.hypot(r.width,r.height)<=42:          # um traço = um desenho pequeno
             pts=[]
             for it in dd["items"]:
                 if it[0]=="l": pts+=[it[1],it[2]]

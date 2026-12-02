@@ -75,15 +75,6 @@ textarea{width:100%;min-height:120px;font:12px/1.4 var(--mono);color:var(--fg);b
 @keyframes s{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 </style></head><body>
-<div id="gate" style="position:fixed;inset:0;z-index:99;background:var(--bg,#f6f5f2);display:none;align-items:center;justify-content:center"><form id="gf" style="display:flex;flex-direction:column;gap:10px;width:min(320px,86vw);font:15px system-ui,sans-serif"><b style="font-size:18px">Valorizador</b><label>Senha de acesso<input id="gp" type="password" autocomplete="current-password" autofocus style="width:100%;box-sizing:border-box;margin-top:6px;padding:10px;font-size:15px"></label><button class="btn primary" style="padding:10px">Entrar</button><span id="ge" style="color:#b3261e;min-height:1.2em"></span></form></div>
-<script>
-(async()=>{const g=document.getElementById("gate");
- const ok=async()=>{try{return (await (await fetch("/api/auth")).json()).ok}catch(e){return false}};
- if(await ok())return;g.style.display="flex";document.getElementById("gp").focus();
- document.getElementById("gf").onsubmit=async e=>{e.preventDefault();const r=await fetch("/api/login",{method:"POST",body:JSON.stringify({senha:document.getElementById("gp").value})});
-  if(r.ok){g.style.display="none";if(window.carregarEstilos)carregarEstilos()}else{const j=await r.json();document.getElementById("ge").textContent=j.erro||"Erro";document.getElementById("gp").select()}}})();
-</script>
-
 <div class="wrap">
  <header><div><h1>Valorizador de Plantas</h1><p class="sub">Envie o PDF da planta (um só, com as camadas). O app sugere piso, tapete e móvel (e você pode marcar parede); você revisa só o que ele não tem certeza e gera o JPG.</p></div>
   <button class="btn" id="novo" hidden>Nova planta</button></header>
@@ -145,7 +136,7 @@ if(window.showDirectoryPicker){$("pasta").hidden=false;$("pasta").onclick=async(
   if(L.length)setF("full",await L[0][1].getFile());
   $("pnome").textContent="Pasta "+dirH.name+": "+(L.length?"usando "+L[0][0]+(L.length>1?" ("+L.length+" PDFs na pasta; confira se é o certo)":"")+". O JPG será salvo aqui.":"nenhum PDF encontrado.");
 }}
-window.carregarEstilos=()=>fetch("/api/estilos").then(r=>r.ok?r.json():null).then(L=>{if(!L)return;$("estilo").innerHTML="";L.forEach(e=>{const o=document.createElement("option");o.value=e.id;o.textContent=e.nome;$("estilo").appendChild(o)})});carregarEstilos();
+fetch("/api/estilos").then(r=>r.json()).then(L=>{L.forEach(e=>{const o=document.createElement("option");o.value=e.id;o.textContent=e.nome;$("estilo").appendChild(o)})});
 async function up(kind,f){const r=await fetch("/api/upload?kind="+kind+"&nome="+encodeURIComponent(f.name),{method:"POST",body:await f.arrayBuffer()});if(!r.ok){let d="";try{d=(await r.json()).erro||""}catch(e){}throw new Error("Falha ao enviar "+f.name+" (código "+r.status+(d?": "+d:"")+")")}}
 $("go").onclick=async()=>{
   $("go").disabled=true;$("msg1").innerHTML='<span class="spin"></span>Lendo a planta… pode levar alguns segundos.';
