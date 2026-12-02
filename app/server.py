@@ -23,7 +23,7 @@ def do_analyze(estilo_id=None):
     base=cv2.resize(base,sh,interpolation=cv2.INTER_AREA)
     import estilo as E
     mats=[m for m in E.ATUAL["_mat"] if m!="rug"]+["AT"]
-    return dict(w=sh[0],h=sh[1],tem_txt=os.path.exists(pt),mats=mats,nome=STATE["nome"],esc=round(S.get("esc",0),1),
+    return dict(w=sh[0],h=sh[1],tem_txt=os.path.exists(pt),mats=mats,nome=STATE["nome"],avisos=STATE.get("avisos",[]),esc=round(S.get("esc",0),1),
         comps=[dict(id=c["id"],mat=c["mat"] or "",tipo=c["tipo"],conf=round(c["conf"],2),area=c["area"]) for c in S["comps"]],
         unc=S["uncertain"],ids=png_b64(idm[...,::-1].copy()),base=png_b64(base))
 def do_render(over):
@@ -54,6 +54,14 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path=="/api/upload":
                 q=parse_qs(u.query); kind=q["kind"][0]; nome=q.get("nome",[""])[0]
+                if kind=="full":
+                    import entrada
+                    open(os.path.join(STATE["dir"],"full.pdf"),"wb").write(body)
+                    r=entrada.preparar(os.path.join(STATE["dir"],"full.pdf"),os.path.join(STATE["dir"],"base.pdf"),os.path.join(STATE["dir"],"txt.pdf"))
+                    STATE["avisos"]=r["avisos"]
+                    if not r["tem_txt"]: os.remove(os.path.join(STATE["dir"],"txt.pdf"))
+                    import re; nm=re.sub(r"(?i)[_\- .]?(txt|base)(?=[_\- .]|$)","",os.path.splitext(os.path.basename(nome))[0]).strip("_- ."); STATE["nome"]=nm or "planta"
+                    return self._send(200,{"ok":True,"avisos":r["avisos"]})
                 if kind not in("base","txt"): raise ValueError("tipo inválido")
                 open(os.path.join(STATE["dir"],kind+".pdf"),"wb").write(body)
                 if kind=="base" and nome: STATE["nome"]=os.path.splitext(os.path.basename(nome))[0].replace("_BASE","").replace("BASE","") or "planta"

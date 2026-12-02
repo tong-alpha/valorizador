@@ -76,14 +76,11 @@ textarea{width:100%;min-height:120px;font:12px/1.4 var(--mono);color:var(--fg);b
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 </style></head><body>
 <div class="wrap">
- <header><div><h1>Valorizador de Plantas</h1><p class="sub">Envie o PDF da base e o PDF de textos. O app sugere piso, tapete e móvel; você revisa só o que ele não tem certeza e gera o JPG.</p></div>
+ <header><div><h1>Valorizador de Plantas</h1><p class="sub">Envie o PDF da planta (um só, com as camadas). O app sugere piso, tapete e móvel; você revisa só o que ele não tem certeza e gera o JPG.</p></div>
   <button class="btn" id="novo" hidden>Nova planta</button></header>
 
  <section id="s1" class="box">
-  <div class="up">
-   <label class="drop" id="d-base"><b>1. PDF da BASE</b><small id="n-base">Obrigatório. Clique para escolher o arquivo.</small><input id="f-base" type="file" accept="application/pdf" hidden></label>
-   <label class="drop" id="d-txt"><b>2. PDF de TEXTOS</b><small id="n-txt">Necessário para identificar banho, terraço e A.T. e para os textos aparecerem.</small><input id="f-txt" type="file" accept="application/pdf" hidden></label>
-  </div>
+  <label class="drop" id="d-full"><b>PDF da planta</b><small id="n-full">Um só arquivo, exportado do CAD com as camadas (paredes, móveis, textos e cotas). Clique para escolher.</small><input id="f-full" type="file" accept="application/pdf" hidden></label>
   <div class="row"><button class="btn" id="pasta" type="button" hidden>Escolher a pasta da planta</button><span class="num" id="pnome" style="color:var(--muted)"></span></div>
   <label class="num" style="color:var(--muted)">Estilo do projeto <select id="estilo"></select></label>
   <div class="row"><button class="btn primary" id="go" disabled>Analisar planta</button><span id="msg1" class="num"></span></div>
@@ -126,24 +123,22 @@ let dirH=null,nomeBase="planta";
 let D=null,view="rev",tool="piso",sel=0,ids=null,W=0,H=0,edits={},reviewed={},comps={},resUrl=null;
 const $=id=>document.getElementById(id);
 const img=$("img"),ov=$("ov"),ctx=ov.getContext("2d",{willReadFrequently:true});
-const files={base:null,txt:null};
-function pick(k){$("f-"+k).onchange=e=>{const f=e.target.files[0];if(!f)return;files[k]=f;$("n-"+k).textContent=f.name;$("d-"+k).classList.add("ok");$("go").disabled=!files.base}}
-pick("base");pick("txt");
-function setF(k,f){files[k]=f;$("n-"+k).textContent=f.name;$("d-"+k).classList.add("ok");$("go").disabled=!files.base}
+const files={full:null};
+function setF(k,f){files[k]=f;$("n-"+k).textContent=f.name;$("d-"+k).classList.add("ok");$("go").disabled=!files.full}
+$("f-full").onchange=e=>{const f=e.target.files[0];if(f)setF("full",f)};
 if(window.showDirectoryPicker){$("pasta").hidden=false;$("pasta").onclick=async()=>{
   try{dirH=await showDirectoryPicker({mode:"readwrite"})}catch(e){return}
   const L=[];for await(const [n,h] of dirH.entries())if(h.kind==="file"&&/\.pdf$/i.test(n))L.push([n,h]);
-  const pb=L.filter(([n])=>/base/i.test(n)),pt=L.filter(([n])=>/txt/i.test(n));
-  if(pb.length)setF("base",await pb[0][1].getFile());if(pt.length)setF("txt",await pt[0][1].getFile());
-  $("pnome").textContent="Pasta "+dirH.name+": "+(pb.length?"BASE":"sem BASE")+" e "+(pt.length?"TEXTO":"sem TEXTO")+" encontrados. O JPG será salvo aqui."+(pb.length>1||pt.length>1?" Havia mais de um PDF; confira os nomes.":"");
+  const pri=n=>/txt/i.test(n)?0:(/base/i.test(n)?2:1);L.sort((a,b)=>pri(a[0])-pri(b[0])||a[0].localeCompare(b[0]));
+  if(L.length)setF("full",await L[0][1].getFile());
+  $("pnome").textContent="Pasta "+dirH.name+": "+(L.length?"usando "+L[0][0]+(L.length>1?" ("+L.length+" PDFs na pasta; confira se é o certo)":"")+". O JPG será salvo aqui.":"nenhum PDF encontrado.");
 }}
 fetch("/api/estilos").then(r=>r.json()).then(L=>{L.forEach(e=>{const o=document.createElement("option");o.value=e.id;o.textContent=e.nome;$("estilo").appendChild(o)})});
 async function up(kind,f){const r=await fetch("/api/upload?kind="+kind+"&nome="+encodeURIComponent(f.name),{method:"POST",body:await f.arrayBuffer()});if(!r.ok)throw new Error("Falha ao enviar "+f.name)}
 $("go").onclick=async()=>{
   $("go").disabled=true;$("msg1").innerHTML='<span class="spin"></span>Lendo a planta… pode levar alguns segundos.';
   try{
-    await up("base",files.base);
-    if(files.txt)await up("txt",files.txt);else await fetch("/api/remover_txt",{method:"POST"});
+    await up("full",files.full);
     const r=await fetch("/api/analyze",{method:"POST",body:JSON.stringify({estilo:$("estilo").value})});const j=await r.json();if(!r.ok)throw new Error(j.erro||"Erro ao analisar");
     start(j);
   }catch(e){$("msg1").innerHTML='<span class="err">'+e.message+'</span>';$("go").disabled=false}
@@ -152,7 +147,7 @@ function start(j){
   D=j;W=j.w;H=j.h;if(j.nome)nomeBase=j.nome;
   $("mat").innerHTML="";[["auto","Automático (pela zona)"]].concat(j.mats.map(m=>[m,MN[m]||m])).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;$("mat").appendChild(o)});sel=0;edits={};reviewed={};comps={};j.comps.forEach(c=>comps[c.id]=c);resUrl=null;
   $("s1").hidden=true;$("s2").hidden=false;$("novo").hidden=false;$("dl").style.display="none";$("dl").hidden=true;$("err").textContent="";$("toast").textContent="";
-  $("v-res").disabled=true;$("warn").hidden=j.tem_txt;if(!j.tem_txt)$("warn").textContent="Sem o PDF de textos: ambientes molhados, terraço e A.T. não serão identificados e os textos não aparecem.";
+  $("v-res").disabled=true;const av=(j.avisos||[]).slice();if(!j.tem_txt&&!av.length)av.push("Não encontrei camada de textos: ambientes molhados, terraço e A.T. não serão identificados pelo nome.");$("warn").hidden=!av.length;$("warn").textContent=av.join(" ");
   $("frame").style.setProperty("--fw",W+"px");ov.width=W;ov.height=H;
   const idImg=new Image();idImg.onload=()=>{const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");x.drawImage(idImg,0,0);
     const d=x.getImageData(0,0,W,H).data;ids=new Uint16Array(W*H);for(let i=0;i<W*H;i++)ids[i]=d[i*4]|(d[i*4+1]<<8);
@@ -213,7 +208,7 @@ addEventListener("keydown",e=>{if(e.key==="1")setTool("piso");if(e.key==="2")set
 $("v-rev").onclick=()=>setView("rev");$("v-res").onclick=()=>resUrl&&setView("res");
 $("keepall").onclick=()=>{D.unc.forEach(i=>reviewed[i]=true);paint()};
 $("reset").onclick=()=>{edits={};reviewed={};sel=0;paint()};
-$("novo").onclick=()=>{$("s2").hidden=true;$("s1").hidden=false;$("novo").hidden=true;$("go").disabled=!files.base;$("msg1").textContent=""};
+$("novo").onclick=()=>{$("s2").hidden=true;$("s1").hidden=false;$("novo").hidden=true;$("go").disabled=!files.full;$("msg1").textContent=""};
 $("render").onclick=async()=>{
   const b=$("render");b.disabled=true;$("err").textContent="";$("toast").innerHTML='<span class="spin"></span>Gerando a planta…';
   try{
