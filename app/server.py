@@ -71,6 +71,10 @@ class H(BaseHTTPRequestHandler):
                 if os.path.exists(p): os.remove(p)
                 return self._send(200,{"ok":True})
             if u.path=="/api/analyze": return self._send(200,do_analyze((json.loads(body or b"{}") or {}).get("estilo")))
+            if u.path=="/api/autocorrigir":
+                import autocorr
+                if STATE["S"] is None: raise ValueError("Analise uma planta primeiro.")
+                return self._send(200,{"mudancas":autocorr.autocorrigir(STATE["S"])})
             if u.path=="/api/render":
                 data,path=do_render(json.loads(body or b"{}").get("overrides",{}))
                 return self._send(200,data,"image/jpeg",{"X-Arquivo":base64.b64encode(path.encode()).decode()})
