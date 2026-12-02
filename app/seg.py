@@ -9,7 +9,7 @@ def OPEN_LAYERS(p):
 def segment(p,txt=None):
     x0,y0,w,h=crop_origin(p); H,W=h,w
     wm=wall_mask(p,(H,W),(x0,y0))
-    op=draw_layers(p,OPEN_LAYERS(p),(H,W),(x0,y0))
+    op=draw_layers(p,OPEN_LAYERS(p),(H,W),(x0,y0),sem_tracejados=True)
     opm=cv2.morphologyEx((op>0).astype(np.uint8),cv2.MORPH_CLOSE,np.ones((33,33),np.uint8))
     barrier=(wm|opm).astype(np.uint8)
     free=(barrier==0).astype(np.uint8)

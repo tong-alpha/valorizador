@@ -1,0 +1,38 @@
+{
+ "nome": "2373 (parede cinza, piso madeira, terraço cinza)",
+ "parede": 0.455,
+ "zonas": {
+  "ceramica": [
+   "BANHO",
+   "LAV.",
+   "LAV",
+   "WC",
+   "WC."
+  ],
+  "cinza": [
+   "TERRAÇO",
+   "ÁREA",
+   "A.S.",
+   "A.T.",
+   "TERR.",
+   "ATÉC"
+  ],
+  "madeira": [
+   "ESTAR",
+   "DORM.",
+   "SUÍTE",
+   "SUITE",
+   "CLOSET",
+   "COZINHA",
+   "HALL",
+   "SALA",
+   "JANTAR"
+  ],
+  "nenhum": [
+   "ELEV.",
+   "DESPENSA"
+  ]
+ },
+ "materiais": "estilos/2373_mat.json",
+ "sombras": "params_shadow.json"
+}

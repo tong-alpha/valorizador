@@ -8,7 +8,9 @@ def train(save=None):
     from sklearn.ensemble import RandomForestClassifier
     R=[r for r in json.load(open(os.path.join(DATA,"feat_train.json"))) if r["n"]!="3S"]
     X=np.array([[r[k] for k in KEYS] for r in R]); y=np.array([r["tipo"] for r in R])
-    m=RandomForestClassifier(150,min_samples_leaf=2,random_state=0,n_jobs=1).fit(X,y)
+    import collections
+    cnt=collections.Counter(r["n"] for r in R); w=np.array([1.0/cnt[r["n"]] for r in R]); w=w/w.mean()   # cada planta pesa igual
+    m=RandomForestClassifier(150,min_samples_leaf=2,random_state=0,n_jobs=1).fit(X,y,sample_weight=w)
     if save: joblib.dump(m,save,compress=3)
     return m
 def model():

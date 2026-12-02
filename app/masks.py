@@ -4,7 +4,7 @@ from core import *; from seg import *
 MATS=("madeira","porcelanato","ceramica","rug","AT","cinza")
 def island_masks(p,txt=None):
     S=segment(p,txt); H,W=S["shape"]; x0,y0=S["origin"]; zl=S["zlab"]
-    mob=draw_layers(S["p"],["ARQ-BAS-MOB","ARQ-BAS-SAN"],(H,W),(x0,y0))
+    mob=draw_layers(S["p"],["ARQ-BAS-MOB","ARQ-BAS-SAN"],(H,W),(x0,y0),sem_tracejados=True)
     mob_b=cv2.dilate((mob>0).astype(np.uint8),np.ones((5,5),np.uint8))
     vaz=draw_layers(S["p"],["ARQ-BAS-VAZ"],(H,W),(x0,y0))>0
     paint_zone={}
@@ -32,7 +32,7 @@ def paint_masks(S):
     zone_of=np.zeros(nid,np.int32); mat_of=[None]*nid
     for c in S["comps"]:
         zone_of[c["id"]]=c["zone"]
-        mat_of[c["id"]]=None if c["tipo"]=="movel" else ("rug" if c["tipo"]=="tapete" else c["mat"])
+        mat_of[c["id"]]=None if c["tipo"]=="movel" else ("parede" if c["tipo"]=="parede" else ("rug" if c["tipo"]=="tapete" else c["mat"]))
     lab=cl.copy(); band=(S["mob_b"]>0)
     for _ in range(3):
         d=cv2.dilate(lab,np.ones((3,3),np.uint8))
@@ -42,5 +42,6 @@ def paint_masks(S):
     for m in MATS:
         ids=[i for i in range(1,nid) if mat_of[i]==m]
         out[m]=np.isin(lab,ids).astype(np.uint8) if ids else np.zeros((H,W),np.uint8)
+    out["parede"]=np.isin(lab,[c["id"] for c in S["comps"] if c["tipo"]=="parede"]).astype(np.uint8)
     out["movel"]=np.isin(lab,[c["id"] for c in S["comps"] if c["tipo"]=="movel"]).astype(np.uint8)
     return out

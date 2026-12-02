@@ -31,7 +31,7 @@ def paint(M,shape,origin,shadow=True,ph_override=None):
     out=np.ones((H,W,3),np.float32)
     SH=estilo.ATUAL["_sh"]
     for mat in M:
-        if mat=="movel": continue
+        if mat in("movel","parede"): continue
         m=M[mat][:H,:W]
         if m.sum()==0: continue
         c=material_color(mat,shape,x0,y0)

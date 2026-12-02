@@ -11,7 +11,7 @@ PAD=10
 def features(S):
     """atributos por ilha, calculados em recortes (memória proporcional à ilha, não à planta)"""
     H,W=S["shape"]; cl=S["comp"]; zl=S["zlab"]; comps=S["comps"]
-    esc=escala(S); S["esc"]=esc; k=36.0/esc
+    esc=escala(S); S["esc"]=esc; k=1.0   # a escala é tratada na leitura (resolução); espessura de parede varia por projeto
     objs=ndi.find_objects(cl.astype(np.int32))
     zarea=np.bincount(zl.ravel().astype(np.int64))
     bar=S["barrier"]

@@ -110,11 +110,14 @@ def calibrar(pdf_base,pdf_txt,jpg,eid,nome,base_id="2383"):
 
 def oraculo(S,ref):
     """Rótulo 'verdadeiro' de cada ilha a partir do JPG pronto: móvel (branco), tapete ou piso (cor do material)."""
-    H,W=S["shape"]; ref=ref[:H,:W]; x0,y0=S["origin"]; cl=S["comp"]; out={}
+    H,W=S["shape"]; H=min(H,ref.shape[0]); W=min(W,ref.shape[1]); ref=ref[:H,:W]; x0,y0=S["origin"]; cl=S["comp"]; out={}
     mats=estilo.ATUAL["_mat"]
     def cor(m_):
-        P=mats[m_]
+        P=mats.get(m_) or mats["madeira"]
         if "flat" in P: return np.array(P["flat"],np.float32)/255.
+        if "tile" in P:
+            from PIL import Image as _I
+            return np.asarray(_I.open(os.path.join(DATA,P["tile"])).convert("RGB")).reshape(-1,3).mean(0).astype(np.float32)/255.
         pat=load_pattern(PAT[m_]); return np.array([P["AB"][c][0]*pat[...,c].mean()+P["AB"][c][1] for c in range(3)],np.float32)
     cr=cor("rug")
     for c in S["comps"]:
