@@ -1,0 +1,39 @@
+{
+ "nome": "2488 (parede cinza, piso madeira clara, terraço cinza)",
+ "parede": 0.451,
+ "zonas": {
+  "ceramica": [
+   "BANHO",
+   "LAV.",
+   "LAV",
+   "WC",
+   "WC."
+  ],
+  "cinza": [
+   "TERRAÇO",
+   "ÁREA",
+   "A.S.",
+   "A.T.",
+   "TERR.",
+   "ATÉC"
+  ],
+  "madeira": [
+   "ESTAR",
+   "DORM.",
+   "SUÍTE",
+   "SUITE",
+   "CLOSET",
+   "COZINHA",
+   "HALL",
+   "SALA",
+   "JANTAR",
+   "APA"
+  ],
+  "nenhum": [
+   "ELEV.",
+   "DESPENSA"
+  ]
+ },
+ "materiais": "estilos/2488_mat.json",
+ "sombras": "params_shadow.json"
+}
